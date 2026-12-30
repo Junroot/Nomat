@@ -1,9 +1,11 @@
+# 데이터 스택(nomat-data). infra/data/deploy.sh 로 사람이 배포한다.
+# 포트를 publish하지 않는다: Swarm은 127.0.0.1 지정을 무시하고 모든 인터페이스에 연다.
+# DB에 직접 접속하는 방법은 infra/runbook/mac-mini.md 의 "DB 접속"을 본다.
 services:
   db:
     image: mysql:8.0.39
-    container_name: db
-    ports:
-      - "3306:3306"
+    # InnoDB가 버퍼를 비우고 정상 종료할 시간. Swarm 기본값은 10s.
+    stop_grace_period: 60s
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       MYSQL_DATABASE: nomat
@@ -11,57 +13,84 @@ services:
       MYSQL_PASSWORD: ${DB_PASSWORD}
     volumes:
       - db-data:/var/lib/mysql
+    networks:
+      - nomat-data
+    healthcheck:
+      # 초기화 중인 임시 서버는 TCP를 열지 않는다. 소켓 대신 127.0.0.1로 확인해야 준비 완료를 구분한다.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # 비정상 종료 뒤 복구가 길어져도 컨테이너를 죽이지 않게 넉넉히 둔다.
+      start_period: 300s
+    deploy: &data-deploy
+      replicas: 1
+      # 기본값(VIP)은 유휴 TCP 연결을 약 15분 뒤 끊는다. Hikari는 30분까지 유휴로 들고 있다.
+      endpoint_mode: dnsrr
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        # 같은 볼륨을 두 프로세스가 동시에 열지 않게 먼저 멈춘다.
+        order: stop-first
   elasticsearch:
     image: junroot0909/elasticsearch-nori:9.0.4
-    container_name: elasticsearch
-    ports:
-      - "9200:9200"
-      - "9300:9300"
+    stop_grace_period: 60s
     environment:
       node.name: elasticsearch
-      ES_JAVA_OPTS: -Xms512m -Xmx512m
+      # UseSVE=0: Apple M4 이후 Mac의 Docker에서 JVM이 SIGILL로 죽는 문제를 피한다.
+      ES_JAVA_OPTS: -Xms512m -Xmx512m -XX:UseSVE=0
+      CLI_JAVA_OPTS: -XX:UseSVE=0
       ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:-}
       discovery.type: single-node
       xpack.license.self_generated.type: basic
     volumes:
-      - elasticsearch-data:/usr/share/elasticsearch/data:Z
-      - ./elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml:ro,Z
-    restart: unless-stopped
-  alloy:
-    image: grafana/alloy:v1.10.0
-    container_name: alloy
-    command:
-      - run
-      - --server.http.listen-addr=0.0.0.0:12345
-      - --storage.path=/var/lib/alloy/data
-      - /etc/alloy/config.alloy
-    environment:
-      GRAFANA_CLOUD_LOKI_URL: ${GRAFANA_CLOUD_LOKI_URL}
-      GRAFANA_CLOUD_LOKI_USER: ${GRAFANA_CLOUD_LOKI_USER}
-      GRAFANA_CLOUD_MIMIR_URL: ${GRAFANA_CLOUD_MIMIR_URL}
-      GRAFANA_CLOUD_MIMIR_USER: ${GRAFANA_CLOUD_MIMIR_USER}
-      GRAFANA_CLOUD_API_TOKEN: ${GRAFANA_CLOUD_API_TOKEN}
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ./alloy-config.alloy:/etc/alloy/config.alloy:ro
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    configs:
+      - source: elasticsearch_yml-1
+        target: /usr/share/elasticsearch/config/elasticsearch.yml
     networks:
-      - observability
-    restart: unless-stopped
-  node-exporter:
-    image: prom/node-exporter:v1.9.1
-    container_name: node-exporter
-    ports:
-      - "9100:9100"
-    networks:
-      - observability
+      - nomat-data
+    healthcheck:
+      # 인증 실패(401) 응답도 기동한 것으로 본다.
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:9200"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 300s
+    deploy:
+      <<: *data-deploy
+      resources:
+        limits:
+          memory: 2G
   redis:
     image: redis:7.4.7
-    container_name: redis
-    ports:
-      - "6379:6379"
+    # 퇴장 유예 예약과 활성 세션이 재시작 뒤에도 남게 한다.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks:
+      - nomat-data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    deploy: *data-deploy
 volumes:
+  # 스택을 다시 만들어도 같은 데이터를 쓰도록 이름을 고정한다.
   db-data:
+    name: nomat-db-data
   elasticsearch-data:
+    name: nomat-es-data
+  redis-data:
+    name: nomat-redis-data
 networks:
-  observability:
-    driver: bridge
+  # 초기 설정에서 한 번 만든다: docker network create --driver overlay --attachable nomat-data
+  nomat-data:
+    external: true
+configs:
+  # config 파일을 수정하면 config key 번호를 올려야 적용된다
+  elasticsearch_yml-1:
+    file: ./elasticsearch.yml

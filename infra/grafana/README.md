@@ -6,6 +6,9 @@ Grafana Cloud에서 운영하는 관측 자산의 **export 스냅샷**이다.
 
 **Grafana Cloud UI가 원천이고 이 파일들은 스냅샷이다.** 버전 이력·리뷰·재해복구(재import)를 위해 git에 둔다. CI가 자동 반영하지 않으므로, UI에서 바꾸면 **수동으로 다시 export해 커밋**해야 git이 따라온다(드리프트 주의). 완전 IaC가 필요해지면 Terraform grafana provider로 전환한다.
 
+> 노드는 맥 미니 하나이고 라벨은 `node="mac-mini"`다. node-exporter가 보는 디스크·메모리·CPU는 Mac 본체가 아니라 **Docker VM**의 값이다.
+> 아래 카탈로그의 서버 디스크 규칙 2개는 UI에서 라벨을 바꾸고 다시 export하기 전까지 `alerting/rules.json`과 다르다(전환 절차: `infra/runbook/mac-mini.md`).
+
 ## 구성
 
 ```
@@ -38,7 +41,7 @@ alerting/     — 알림 규칙 그룹 export (UI에서 만든 뒤 export)
 | 앱 완전 다운 | Up / replicas | `sum(up{job="spring-app"}) == 0` | 2m | **Alerting** |
 | Hikari timeout | Pending & timeouts | `sum by(instance)(rate(hikaricp_connections_timeout_total[5m])) > 0` | 1m | OK |
 | 5xx 비율 | Error ratio (5xx) | ratio `> 0.05` AND 전체 rate `> 0.1`(트래픽 가드) | 5m | OK |
-| data 노드 디스크 | Filesystem Available | `avail/size{node="data"} < 0.10` | 10m | OK |
+| 서버 디스크 | Filesystem Available | `avail/size{node="mac-mini"} < 0.10` | 10m | OK |
 | 파일시스템 읽기전용 | Filesystem ReadOnly/Error | `node_filesystem_readonly == 1` | 5m | OK |
 
 ### 🟡 warning — #nomat-warning
@@ -52,7 +55,7 @@ alerting/     — 알림 규칙 그룹 export (UI에서 만든 뒤 export)
 | 최대 응답시간 | Max latency by URI | `max by(uri)(http_server_requests_seconds_max) > 2` | 10m |
 | 노드 메모리 | Memory | `MemAvailable/MemTotal < 0.10` | 10m |
 | 노드 CPU | CPU Busy | `(1 - rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.9` | 15m |
-| app 노드 디스크 | Filesystem Used | `avail/size{node="app"} < 0.15` | 10m |
+| 서버 디스크 | Filesystem Used | `avail/size{node="mac-mini"} < 0.15` | 10m |
 
 > **라벨 함정**: 메트릭은 `logback_events_total{level="error"}`(소문자), Loki는 `{level="ERROR"}`(대문자).
 > **임계값**: 전부 보수적 시작값 — 대응 패널을 1~2주 관찰하며 튜닝한다.

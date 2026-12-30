@@ -16,7 +16,7 @@ context: |
   - 데이터: MySQL 8 + Flyway, Elasticsearch 9 (Nori 한국어 분석기), Redis, Kafka
   - 인증: Discord OAuth2 + JWT
   - CDC: Debezium 임베디드 (MySQL → Kafka → Elasticsearch 플레이리스트 동기화)
-  - 배포: Docker Swarm (백엔드, EC2), Netlify (프론트엔드)
+  - 배포: Docker Swarm (백엔드·데이터 서비스, 맥 미니), Netlify (프론트엔드)
 
   백엔드 아키텍처 — 헥사고날:
   - 기본 패키지 ilpak.nomat. 도메인 모듈: playlist, room, player, favoriteplaylist, auth

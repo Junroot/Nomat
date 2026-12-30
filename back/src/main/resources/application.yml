@@ -164,7 +164,7 @@ spring:
             client-id: ${SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_DISCORD_CLIENTID}
             client-secret: ${SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_DISCORD_CLIENTSECRET}
             authorization-grant-type: authorization_code
-            redirect-uri: "https://api.dev.nomat.live/login/oauth2/code/discord"
+            redirect-uri: "https://api-dev.nomat.live/login/oauth2/code/discord"
             scope:
               - identify
               - email
@@ -179,7 +179,7 @@ app:
     origins: https://dev.nomat.live
 jwt:
   key: ${JWT_KEY}
-  domain: dev.nomat.live
+  domain: nomat.live
 logging:
   level:
     org.hibernate.SQL: DEBUG
