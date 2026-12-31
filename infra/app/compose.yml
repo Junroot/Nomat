@@ -1,15 +1,22 @@
+# 앱 스택(nomat-back). infra/app/deploy.sh 로 배포한다.
+# 포트를 publish하지 않는다: 공개 트래픽은 cloudflared가 바깥으로 맺은 터널로만 들어온다.
 services:
   spring-app:
-    image: junroot0909/nomat:${NOMAT_TAG:-latest}
+    # 태그는 deploy.sh가 정한다. 없으면 latest로 떨어지지 않고 실패한다.
+    # (문구에 '-'를 넣으면 docker CLI가 기본값 문법으로 잘못 읽어 실패하지 않는다)
+    image: junroot0909/nomat:${NOMAT_TAG:?run deploy.sh}
     # 앱의 graceful shutdown 페이즈 타임아웃(spring.lifecycle.timeout-per-shutdown-phase=20s)보다 길어야 한다.
     # 종료 시 열린 WebSocket 세션을 닫고 그 끊김(퇴장 유예 예약)이 Redis에 기록될 시간을 확보한다. Swarm 기본값은 10s.
     stop_grace_period: 30s
     deploy:
       replicas: 2
       restart_policy:
-        delay: 5s
-        max_attempts: 3
-        window: 60s
+        # 부팅 때 MySQL보다 먼저 떠서 여러 번 실패해도 포기하지 않는다(재시도 상한 없음).
+        condition: any
+        delay: 10s
+      resources:
+        limits:
+          memory: 2G
       update_config:
         parallelism: 1
         delay: 10s
@@ -23,6 +30,7 @@ services:
       retries: 3
       start_period: 60s
     environment:
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=50
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
       SPRING_DATASOURCE_URL: jdbc:mysql://${DB_URL}/nomat
       SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
@@ -37,17 +45,35 @@ services:
       REDIS_PORT: ${REDIS_PORT}
     networks:
       - backend
+      - nomat-data
   nginx:
     image: nginx:alpine
-    ports:
-      - target: 80
-        published: 80
-        mode: host
+    deploy:
+      update_config:
+        # 유일한 공개 경로다. 새 설정으로 뜨지 못하면 이전 버전으로 되돌린다.
+        failure_action: rollback
     networks:
+      - edge
       - backend
     configs:
-      - source: nginx_conf-5
+      - source: nginx_conf-6
         target: /etc/nginx/nginx.conf
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    # 공개 호스트 규칙(api-dev.nomat.live → http://nginx:80)은 Cloudflare 대시보드에서 관리한다.
+    command: tunnel --no-autoupdate --metrics 0.0.0.0:2000 run
+    stop_grace_period: 30s
+    deploy:
+      replicas: 1
+      update_config:
+        order: start-first
+        # 기본값(pause)이면 다음 배포 때 옛 태스크가 내려가고 고장 난 버전만 남아 공개 경로가 끊긴다.
+        failure_action: rollback
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    networks:
+      - edge
+      - observability
   alloy:
     image: grafana/alloy:v1.10.0
     command:
@@ -66,25 +92,39 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
     configs:
-      - source: alloy_config-3
+      - source: alloy_config-4
         target: /etc/alloy/config.alloy
     networks:
       - observability
       - backend
   node-exporter:
-    image: prom/node-exporter:latest
+    image: prom/node-exporter:v1.9.1
+    command:
+      - --collector.textfile.directory=/textfile
+    volumes:
+      # 백업 스크립트가 쓰는 지표. 읽기 전용(:ro)으로 붙이면 node_filesystem_readonly=1이 되어
+      # "Filesystem in ReadOnly" critical 알림이 계속 울린다.
+      - metrics:/textfile
     networks:
       - observability
+volumes:
+  metrics:
+    name: nomat-metrics
 networks:
+  edge:
+    driver: overlay
   backend:
     name: backend
     driver: overlay
     attachable: true
   observability:
     driver: overlay
+  # 데이터 스택과 함께 쓰는 네트워크. 초기 설정에서 한 번 만든다.
+  nomat-data:
+    external: true
 configs:
   # config 파일은 수정이 필요하면, config key 값을 변경해야 적용 됨
-  nginx_conf-5:
+  nginx_conf-6:
     file: ./nginx.conf
-  alloy_config-3:
+  alloy_config-4:
     file: ./alloy-config.alloy

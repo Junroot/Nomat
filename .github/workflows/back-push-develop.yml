@@ -6,9 +6,15 @@ on:
       - "develop"
     paths:
       - "back/**"
+permissions:
+  contents: read
+# 뒤 커밋의 빌드가 먼저 끝나 앞 커밋이 나중에 배포되는 역전을 막는다.
+concurrency:
+  group: back-push-develop
+  queue: max
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       - name: docker hub login
@@ -20,68 +26,42 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ./back
+          platforms: linux/arm64
           push: true
-          tags: junroot0909/nomat:latest, junroot0909/nomat:${{ github.sha }}
+          # latest는 갱신하지 않는다. 배포는 항상 커밋 SHA 태그로 한다.
+          tags: junroot0909/nomat:${{ github.sha }}
           build-args: |
             GIT_COMMIT=${{ github.sha }}
             GIT_BRANCH=${{ github.ref_name }}
-      - name: deploy to EC2
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # 두 워크플로의 배포를 하나씩 실행한다. queue: max가 없으면 대기 중이던 배포가 새 실행에 밀려 취소된다.
+    concurrency:
+      group: deploy-mac-mini
+      queue: max
+    steps:
+      - name: join tailnet
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+          ping: ${{ secrets.MAC_MINI_HOST }}
+      - name: deploy to Mac mini
         env:
-          PRIVATE_KEY: ${{ secrets.EC2_PRIVATE_KEY }}
-          HOST: ${{ secrets.EC2_HOST }}
-          USER: ${{ secrets.EC2_USER }}
+          SSH_KEY: ${{ secrets.MAC_MINI_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.MAC_MINI_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.MAC_MINI_USER }}@${{ secrets.MAC_MINI_HOST }}
+          # develop이면 이 커밋의 이미지를 배포하고, 다른 브랜치에서는 접속만 확인한다.
+          REQUEST: ${{ github.ref == 'refs/heads/develop' && github.sha || 'ping' }}
+        # 서버는 이 키로 infra/app/ci-entrypoint.sh 만 실행한다. 배포와 성공 판정은 서버의 deploy.sh가 한다.
         run: |
-          echo "$PRIVATE_KEY" > github-ec2.pem && chmod 600 github-ec2.pem
-          ssh -o StrictHostKeyChecking=no -i github-ec2.pem ${USER}@${HOST} '
-          echo "Current directory: $(pwd)"
-          
-          REPO_URL="https://github.com/Junroot/Nomat.git"
-          REPO_DIR="$HOME/Nomat"
-          BRANCH=${GITHUB_REF##*/}
-          
-          if [ ! -d "$REPO_DIR/.git" ]; then
-          git clone "$REPO_URL" "$REPO_DIR"
-          fi
-          
-          cd "$REPO_DIR"
-          git reset --hard
-          git pull origin "$BRANCH"
-          
-          cd ~
-          if [ ! -d infra ]; then
-          mkdir infra
-          fi
-          cp -r ./Nomat/infra/app/* infra
-          cp .env ./infra/.env
-          cd infra
-          
-          export $(xargs < .env)
-          NOMAT_TAG=${{ github.sha }} docker stack config -c compose.yml | sudo docker stack deploy --prune -c - nomat-back
-
-          echo "Waiting for spring-app deployment to converge..."
-          sleep 10
-          CONVERGED=0
-          for i in $(seq 1 60); do
-          STATE=$(sudo docker service inspect nomat-back_spring-app --format "{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}")
-          REPLICAS=$(sudo docker service ls --filter name=nomat-back_spring-app --format "{{.Replicas}}")
-          echo "attempt $i: UpdateStatus=[$STATE] replicas=[$REPLICAS]"
-          case "$STATE" in
-          paused|rollback_started|rollback_paused|rollback_completed)
-          echo "Deployment FAILED (state: $STATE) - spring-app rolled back or paused."
-          exit 1
-          ;;
-          esac
-          RUNNING=${REPLICAS%%/*}
-          DESIRED=${REPLICAS##*/}
-          if { [ "$STATE" = completed ] || [ -z "$STATE" ]; } && [ -n "$RUNNING" ] && [ "$RUNNING" = "$DESIRED" ]; then
-          echo "Deployment converged ($REPLICAS)."
-          CONVERGED=1
-          break
-          fi
-          sleep 5
-          done
-          if [ "$CONVERGED" -ne 1 ]; then
-          echo "Timed out waiting for spring-app to converge."
-          exit 1
-          fi
-          '
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key)
+          ssh -T -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o ServerAliveInterval=30 \
+            "$TARGET" ${REQUEST:+"$REQUEST"}

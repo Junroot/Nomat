@@ -1,5 +1,5 @@
-// Grafana Alloy — app 노드(Swarm) 설정
-// 컨테이너 stdout → Loki, node-exporter scrape → Mimir.
+// Grafana Alloy — 맥 미니 단일 노드 설정 (앱 스택과 데이터 스택을 함께 수집)
+// 컨테이너 stdout → Loki, node-exporter·spring-app·cloudflared scrape → Mimir.
 // 자격증명/엔드포인트는 환경변수로만 주입한다 (저장소에 평문 금지).
 
 // ── Grafana Cloud write endpoints ────────────────────────────────────────────
@@ -23,9 +23,9 @@ prometheus.remote_write "grafana_cloud" {
     }
   }
 
-  // 모든 메트릭에 노드 식별 라벨 부여 (node_cpu_seconds_total{node=~"app|data"})
+  // 모든 메트릭에 노드 식별 라벨 부여 (node_cpu_seconds_total{node="mac-mini"})
   external_labels = {
-    node = "app",
+    node = "mac-mini",
   }
 }
 
@@ -33,12 +33,33 @@ prometheus.remote_write "grafana_cloud" {
 
 discovery.docker "containers" {
   host = "unix:///var/run/docker.sock"
+
+  // 기본값(true)은 컨테이너의 네트워크 중 하나만 타깃으로 만든다. spring-app은 네트워크가 둘이므로
+  // 모두 받은 뒤 아래 spring_app relabel에서 backend만 남긴다. 로그는 컨테이너 ID로 중복 제거된다.
+  match_first_network = false
+}
+
+// nomat 스택의 컨테이너만 남긴다. loki.source.docker는 relabel_rules의 drop/keep을 무시하므로
+// 로그를 버리려면 타깃 단계에서 걸러야 한다.
+discovery.relabel "nomat_stacks" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_stack_namespace"]
+    regex         = "nomat-(back|data)"
+    action        = "keep"
+  }
 }
 
 // 컨테이너 메타데이터를 low-cardinality 라벨로 변환 (Decision 8)
 discovery.relabel "containers" {
   targets = []
 
+  // 스택 이름이 곧 app 라벨이다 (nomat-back | nomat-data)
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_stack_namespace"]
+    target_label  = "app"
+  }
   rule {
     source_labels = ["__meta_docker_container_name"]
     regex         = "/?(.*)"
@@ -58,19 +79,18 @@ discovery.relabel "containers" {
 
 loki.source.docker "containers" {
   host          = "unix:///var/run/docker.sock"
-  targets       = discovery.docker.containers.targets
+  targets       = discovery.relabel.nomat_stacks.output
   relabel_rules = discovery.relabel.containers.rules
-  forward_to    = [loki.process.app.receiver]
+  forward_to    = [loki.process.containers.receiver]
 }
 
 // JSON 본문에서 logType/level만 라벨로 승격, 나머지는 line content로 보존
-loki.process "app" {
+loki.process "containers" {
   // 정적 라벨
   stage.static_labels {
     values = {
-      app  = "nomat-back",
       env  = "dev",
-      node = "app",
+      node = "mac-mini",
     }
   }
 
@@ -102,7 +122,7 @@ loki.process "app" {
 
 prometheus.scrape "node_exporter" {
   targets = [
-    {"__address__" = "node-exporter:9100", "instance" = "app"},
+    {"__address__" = "node-exporter:9100", "instance" = "mac-mini"},
   ]
   job_name   = "node-exporter"
   forward_to = [prometheus.remote_write.grafana_cloud.receiver]
@@ -114,7 +134,7 @@ prometheus.scrape "node_exporter" {
 // 라벨로 spring-app만 keep → replica별 타깃(per-replica instance)으로 8081/prometheus를 scrape.
 
 discovery.relabel "spring_app" {
-  targets = discovery.docker.containers.targets
+  targets = discovery.relabel.nomat_stacks.output
 
   // nomat-back_spring-app 컨테이너만 선택
   rule {
@@ -162,6 +182,27 @@ prometheus.relabel "app_allowlist" {
   rule {
     source_labels = ["__name__"]
     regex         = "(jvm|process|system|hikaricp|logback_events|tomcat)_.*|http_server_requests.*|up"
+    action        = "keep"
+  }
+}
+
+// ── 공개 터널: cloudflared scrape → allow-list → Mimir ────────────────────────
+// 터널의 활성 연결 수로 공개 경로 단절을 감지한다 (Tunnel connections 패널·알림).
+
+prometheus.scrape "cloudflared" {
+  targets = [
+    {"__address__" = "cloudflared:2000", "instance" = "mac-mini"},
+  ]
+  job_name   = "cloudflared"
+  forward_to = [prometheus.relabel.cloudflared_allowlist.receiver]
+}
+
+prometheus.relabel "cloudflared_allowlist" {
+  forward_to = [prometheus.remote_write.grafana_cloud.receiver]
+
+  rule {
+    source_labels = ["__name__"]
+    regex         = "cloudflared_tunnel_ha_connections|up"
     action        = "keep"
   }
 }

@@ -13,9 +13,10 @@ Nomat은 노래 맞히기 게임 애플리케이션이다. 사용자는 Discord 
 ```
 back/     — Kotlin/Spring Boot 백엔드 API
 front/    — React SPA 프론트엔드
-infra/    — Docker Compose, Nginx, Prometheus, Kibana 등 인프라 설정
-  app/    — 프로덕션 Docker Swarm 스택 (compose.yml, nginx.conf)
-  data/   — 데이터 서비스 스택 (MySQL, ES, Kafka, Redis, Logstash)
+infra/    — 맥 미니 한 대에서 도는 Docker Swarm 스택과 운영 스크립트 (상세: infra/CLAUDE.md)
+  app/    — 앱 스택 (spring-app, nginx, cloudflared, 관측 에이전트)과 배포 스크립트
+  data/   — 데이터 스택 (MySQL, ES, Redis)
+  backup/ — MySQL 일일 백업
 ```
 
 ## 빌드 및 실행 명령어
@@ -49,7 +50,7 @@ npm run start      # 프로덕션 빌드 서빙
 - **데이터**: MySQL 8 + Flyway, Elasticsearch 9 (Nori 한국어 분석기), Redis, Kafka
 - **인증**: Discord OAuth2 + JWT
 - **CDC**: Debezium 임베디드 (MySQL → Kafka → Elasticsearch 플레이리스트 동기화)
-- **배포**: Docker Swarm (백엔드, EC2), Netlify (프론트엔드)
+- **배포**: Docker Swarm (백엔드·데이터 서비스, 맥 미니) + Cloudflare Tunnel, Netlify (프론트엔드)
 
 ## 아키텍처
 
@@ -77,15 +78,15 @@ module/
 
 - **local / test**: Testcontainers로 모든 외부 의존성 자동 구성 — 자격 증명 불필요
 - **dev**: 환경 변수로 외부 서비스 연결 (SPRING_DATASOURCE_*, ELASTICSEARCH_*, KAFKA_*, JWT_KEY 등)
-- 프론트엔드 API URL: `.env.development.local` → `http://localhost:8080`, `.env.development` → `https://api.dev.nomat.live`
+- 프론트엔드 API URL: `.env.development.local` → `http://localhost:8080`, `.env.development` → `https://api-dev.nomat.live`
 
 ## CI/CD
 
 - **백엔드 PR**: `./gradlew test` + Detekt (reviewdog로 PR 코멘트)
-- **백엔드 develop push**: Docker 이미지 빌드 → Docker Hub push → EC2 SSH 배포 (docker stack deploy)
+- **백엔드 develop push**: arm64 이미지 빌드 → Docker Hub push → Tailscale로 맥 미니에 SSH 접속해 배포 (`infra/app/deploy.sh`)
 - **프론트엔드 PR**: 빌드 + Netlify 프리뷰 배포
 - **프론트엔드 develop push**: Netlify 프로덕션 배포
-- **인프라 develop push**: EC2에 infra/app 설정 동기화 후 docker stack deploy
+- **인프라 develop push**: 같은 경로로 접속해 실행 중인 앱 버전을 유지한 채 설정만 배포
 
 ## 코드 품질 원칙
 

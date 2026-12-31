@@ -154,7 +154,7 @@ import RoomIcon from "~/assets/room.svg?react";
 
 ### `vite preview`로 로컬 백엔드를 붙이려면 `.env.production.local`이 필요하다
 
-프로덕션 빌드 동작을 확인할 때(StrictMode 이중 마운트 배제, 재생 지연 측정 등) `npx vite preview`를 쓰는데, 이때 Vite는 `production` 모드의 env 파일을 읽는다. 저장소에 커밋된 `.env.development`는 적용되지 않으므로 **아무 설정도 없으면 `https://api.dev.nomat.live`를 바라본다.**
+프로덕션 빌드 동작을 확인할 때(StrictMode 이중 마운트 배제, 재생 지연 측정 등) `npx vite preview`를 쓰는데, 이때 Vite는 `production` 모드의 env 파일을 읽는다. 저장소에 커밋된 `.env.development`는 적용되지 않으므로 **아무 설정도 없으면 `https://api-dev.nomat.live`를 바라본다.**
 
 로컬 백엔드로 붙이려면 `front/.env.production.local`에 `VITE_SERVER_BASE_URL=http://localhost:8080`을 둔다. 이 파일은 `.gitignore`의 `.env.*.local`에 걸려 커밋되지 않으므로 **각자 로컬에서 만들어야 한다**(없다고 해서 누가 지운 것이 아니다).
 
