@@ -302,7 +302,7 @@
               "datasourceUid": "grafanacloud-prom",
               "model": {
                 "editorMode": "code",
-                "expr": "node_filesystem_avail_bytes{node=\"data\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes",
+                "expr": "node_filesystem_avail_bytes{node=\"mac-mini\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes",
                 "instant": true,
                 "intervalMs": 1000,
                 "legendFormat": "__auto",
@@ -1051,7 +1051,7 @@
               "datasourceUid": "grafanacloud-prom",
               "model": {
                 "editorMode": "code",
-                "expr": "node_filesystem_avail_bytes{node=\"app\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes",
+                "expr": "node_filesystem_avail_bytes{node=\"mac-mini\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes",
                 "instant": true,
                 "intervalMs": 1000,
                 "legendFormat": "__auto",
@@ -1105,6 +1105,154 @@
             }
           ],
           "noDataState": "OK",
+          "execErrState": "Error",
+          "for": "10m",
+          "labels": {
+            "severity": "warning"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "dg8yh9u2m988wf",
+          "title": "Tunnel connections",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "editorMode": "code",
+                "expr": "sum(cloudflared_tunnel_ha_connections{job=\"cloudflared\"})",
+                "instant": true,
+                "intervalMs": 1000,
+                "legendFormat": "__auto",
+                "maxDataPoints": 43200,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        1
+                      ],
+                      "type": "lt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "query": {
+                      "params": []
+                    },
+                    "reducer": {
+                      "params": [],
+                      "type": "avg"
+                    },
+                    "type": "query"
+                  }
+                ],
+                "datasource": {
+                  "name": "Expression",
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "A",
+                "intervalMs": 1000,
+                "maxDataPoints": 43200,
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "Alerting",
+          "execErrState": "Error",
+          "for": "5m",
+          "labels": {
+            "severity": "critical"
+          },
+          "isPaused": false
+        },
+        {
+          "uid": "ag8yhfnhlsu0wc",
+          "title": "Backup age",
+          "condition": "B",
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 600,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "editorMode": "code",
+                "expr": "time() - max(nomat_backup_last_success_timestamp_seconds)",
+                "instant": true,
+                "intervalMs": 1000,
+                "legendFormat": "__auto",
+                "maxDataPoints": 43200,
+                "range": false,
+                "refId": "A"
+              }
+            },
+            {
+              "refId": "B",
+              "queryType": "expression",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "conditions": [
+                  {
+                    "evaluator": {
+                      "params": [
+                        93600
+                      ],
+                      "type": "gt"
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    },
+                    "reducer": {
+                      "params": [],
+                      "type": "last"
+                    },
+                    "type": "query"
+                  }
+                ],
+                "datasource": {
+                  "type": "__expr__",
+                  "uid": "__expr__"
+                },
+                "expression": "A",
+                "intervalMs": 1000,
+                "maxDataPoints": 43200,
+                "refId": "B",
+                "type": "threshold"
+              }
+            }
+          ],
+          "noDataState": "NoData",
           "execErrState": "Error",
           "for": "10m",
           "labels": {
