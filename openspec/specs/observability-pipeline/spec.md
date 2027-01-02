@@ -17,7 +17,7 @@ ELK(Elasticsearch/Logstash/Kibana) 기반 로깅과 self-hosted Prometheus/Grafa
 
 #### Scenario: node-exporter 메트릭이 Alloy를 통해 Mimir로 송신
 - **WHEN** Alloy가 동일 노드의 `node-exporter:9100`을 주기적으로 scrape
-- **THEN** 수집된 메트릭이 Grafana Cloud Mimir에 remote_write되어 `node_cpu_seconds_total{node=~"app|data"}` 쿼리로 조회 가능해야 한다
+- **THEN** 수집된 메트릭이 Grafana Cloud Mimir에 remote_write되어 `node_cpu_seconds_total{node="mac-mini"}` 쿼리로 조회 가능해야 한다
 
 #### Scenario: 백엔드 코드에 logging backend 직접 송신 코드 없음
 - **WHEN** `back/src/main/resources/logback-spring.xml`, `logback-access-dev.xml`을 검사
@@ -54,11 +54,11 @@ ELK(Elasticsearch/Logstash/Kibana) 기반 로깅과 self-hosted Prometheus/Grafa
 시스템은 운영자가 로그·메트릭·대시보드·알림을 **Grafana Cloud의 Grafana UI**에서 일괄 조회·관리하도록 해야(MUST) 한다. self-hosted Kibana, self-hosted Grafana 컨테이너는 운영에서 사용하지 않아야 한다.
 
 #### Scenario: self-hosted Kibana 컨테이너 부재
-- **WHEN** app 노드에서 `docker service ls`를 실행
+- **WHEN** 맥 미니에서 `docker service ls`를 실행
 - **THEN** 출력에 `kibana` 서비스가 존재하지 않아야 한다
 
 #### Scenario: self-hosted Grafana 컨테이너 부재
-- **WHEN** app 노드에서 `docker service ls`를 실행
+- **WHEN** 맥 미니에서 `docker service ls`를 실행
 - **THEN** 출력에 `grafana` 서비스가 존재하지 않아야 한다
 
 #### Scenario: Grafana Cloud에서 로그·메트릭 조회 가능
@@ -73,7 +73,7 @@ ELK(Elasticsearch/Logstash/Kibana) 기반 로깅과 self-hosted Prometheus/Grafa
 시스템은 메트릭을 **Alloy가 직접 scrape + Mimir remote_write**하도록 해야(MUST) 한다. self-hosted Prometheus 서버와 커스텀 Prometheus 이미지 빌드는 운영에서 사용하지 않아야 한다.
 
 #### Scenario: self-hosted Prometheus 컨테이너 부재
-- **WHEN** app 노드에서 `docker service ls`를 실행
+- **WHEN** 맥 미니에서 `docker service ls`를 실행
 - **THEN** 출력에 `prometheus` 서비스가 존재하지 않아야 한다
 
 #### Scenario: 커스텀 Prometheus 이미지 빌드 단계 부재
@@ -81,7 +81,7 @@ ELK(Elasticsearch/Logstash/Kibana) 기반 로깅과 self-hosted Prometheus/Grafa
 - **THEN** 해당 디렉토리가 존재하지 않아야 한다 (`Dockerfile`, `entrypoint.sh` 모두 제거)
 
 #### Scenario: Alloy가 node-exporter를 직접 scrape
-- **WHEN** `infra/app/alloy-config.alloy` 및 `infra/data/alloy-config.alloy`를 검사
+- **WHEN** `infra/app/alloy-config.alloy`를 검사
 - **THEN** `prometheus.scrape` 컴포넌트가 동일 노드의 `node-exporter:9100`을 대상으로 정의되어 있어야 한다
 - **AND** `prometheus.remote_write` 컴포넌트가 `${GRAFANA_CLOUD_MIMIR_URL}`을 endpoint로 정의해야 한다
 
@@ -90,7 +90,7 @@ ELK(Elasticsearch/Logstash/Kibana) 기반 로깅과 self-hosted Prometheus/Grafa
 시스템은 더 이상 로그를 Elasticsearch에 저장하지 않아야(MUST NOT) 한다. Elasticsearch는 플레이리스트 검색 책임만 보유하며, Logstash 파이프라인 + `logstash-*` 인덱스는 운영에서 제거되어야 한다.
 
 #### Scenario: Logstash 컨테이너 부재
-- **WHEN** data 노드에서 `docker compose ps`를 실행
+- **WHEN** 맥 미니에서 `docker service ls`를 실행
 - **THEN** 출력에 `logstash` 서비스가 존재하지 않아야 한다
 
 #### Scenario: Logstash 설정 파일 부재
@@ -98,7 +98,7 @@ ELK(Elasticsearch/Logstash/Kibana) 기반 로깅과 self-hosted Prometheus/Grafa
 - **THEN** `logstash-pipeline.conf`, `logstash-config.yml`이 존재하지 않아야 한다
 
 #### Scenario: Elasticsearch는 검색용으로 유지
-- **WHEN** data 노드에서 `docker compose ps`를 실행
+- **WHEN** 맥 미니에서 `docker service ls`를 실행
 - **THEN** `elasticsearch` 서비스는 그대로 존재해야 한다 (Nori 한국어 분석기 포함, `PlaylistDocument` 검색 책임 유지)
 
 ### Requirement: Grafana Cloud 자격증명은 환경변수로만 주입
@@ -112,3 +112,14 @@ ELK(Elasticsearch/Logstash/Kibana) 기반 로깅과 self-hosted Prometheus/Grafa
 #### Scenario: 저장소에 자격증명 평문 없음
 - **WHEN** `git grep -E "Bearer\s+glc_|x-scope-orgid"` 또는 token 패턴을 저장소 전체에서 검색
 - **THEN** 실제 token 값이 commit된 파일에 존재하지 않아야 한다 (변수 참조 `${GRAFANA_CLOUD_API_TOKEN}` 형태만 허용)
+
+### Requirement: 한 서버의 로그는 한 번만 수집되고 앱과 데이터 서비스가 구분된다
+시스템은 앱과 데이터 서비스가 같은 서버에서 돌더라도 각 로그 라인을 Loki에 한 번만 송신해야(MUST) 한다. 로그의 `app` 라벨은 앱 스택이면 `nomat-back`, 데이터 스택이면 `nomat-data`여야(MUST) 한다.
+
+#### Scenario: 중복 수집 없음
+- **WHEN** spring-app이 고유한 `requestId`가 담긴 로그 라인 하나를 출력
+- **THEN** Loki에서 그 `requestId`와 메시지로 조회한 결과가 정확히 한 건이어야 한다
+
+#### Scenario: 데이터 서비스 로그 구분
+- **WHEN** LogQL 쿼리 `{app="nomat-data"}`를 실행
+- **THEN** MySQL, Elasticsearch, Redis 컨테이너의 로그만 반환되어야 한다

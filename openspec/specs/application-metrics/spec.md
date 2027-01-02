@@ -33,7 +33,7 @@
 - **AND** `local`/`test` 프로파일에는 관리 포트 분리가 적용되지 않아야 한다 (기존 테스트·로컬 동작 보존)
 
 #### Scenario: 공개 도메인에서 prometheus 도달 불가
-- **WHEN** 외부 클라이언트가 `GET https://api.dev.nomat.live/prometheus`를 호출
+- **WHEN** 외부 클라이언트가 `GET https://api-dev.nomat.live/prometheus`를 호출
 - **THEN** nginx가 해당 경로를 백엔드로 프록시하지 않으므로 메트릭 본문이 반환되지 않아야 한다 (404 또는 차단)
 
 #### Scenario: nginx가 prometheus를 reverse proxy하지 않음
@@ -50,7 +50,7 @@
 - **AND** `alloy-config.alloy`에 `discovery.docker` 기반으로 `nomat-back_spring-app` 컨테이너만 선택하는 relabel이 정의되어 있어야 한다
 
 #### Scenario: replica별 instance 라벨
-- **WHEN** 운영자가 Grafana Cloud에서 `jvm_memory_used_bytes{node="app"}`를 조회
+- **WHEN** 운영자가 Grafana Cloud에서 `jvm_memory_used_bytes{node="mac-mini"}`를 조회
 - **THEN** 두 replica가 서로 다른 `instance` 라벨 값으로 각각 조회되어야 한다 (단일 시계열로 합쳐지지 않음)
 
 #### Scenario: 앱 메트릭이 Mimir로 송신됨

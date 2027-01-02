@@ -83,7 +83,7 @@ Grafana Cloud 대시보드 패널을 원천으로 한 알림(alerting) 역량을
 - **THEN** `#nomat-warning`에 통지가 전송되어야 한다
 
 #### Scenario: 노드 디스크·파일시스템·메모리·CPU
-- **WHEN** data 노드 디스크(`node_filesystem_avail_bytes / node_filesystem_size_bytes < 0.10`)·파일시스템 읽기전용(`node_filesystem_readonly == 1`)은 critical, 노드 메모리(`MemAvailable/MemTotal < 0.10`)·CPU Busy(`> 0.9`)·app 노드 디스크(`< 0.15`)는 warning 조건이 지정 `for` 기간 지속
+- **WHEN** 서버 디스크(`node_filesystem_avail_bytes{node="mac-mini"} / node_filesystem_size_bytes < 0.10`)·파일시스템 읽기전용(`node_filesystem_readonly == 1`)은 critical, 노드 메모리(`MemAvailable/MemTotal < 0.10`)·CPU Busy(`> 0.9`)·서버 디스크(`< 0.15`)는 warning 조건이 지정 `for` 기간 지속
 - **THEN** 해당 심각도 채널에 통지가 전송되어야 한다
 
 ### Requirement: 알림 라우팅은 severity 라벨로 Discord 2채널 분리
@@ -117,3 +117,21 @@ Grafana Cloud 대시보드 패널을 원천으로 한 알림(alerting) 역량을
 #### Scenario: 컨벤션 문서가 원천·재-export·드리프트·미러링을 명시
 - **WHEN** `infra/grafana/README.md`를 검사
 - **THEN** "Grafana Cloud UI가 원천, git은 스냅샷", 재-export 방법, 드리프트 주의, 그리고 알림 카탈로그(각 규칙 ↔ 대응 패널 매핑)가 기술되어 있어야 한다
+
+### Requirement: 공개 경로 단절을 통지한다
+시스템은 앱이 정상이어도 공개 터널이 끊겨 사용자가 접속할 수 없는 상태를 critical로 통지해야(MUST) 한다. 알림은 대시보드의 터널 연결 패널을 미러링해야(MUST) 한다.
+
+#### Scenario: 터널 연결이 모두 끊김
+- **WHEN** 터널의 활성 연결 수가 0이거나 지표가 사라진 상태가 5분 이상 지속
+- **THEN** `#nomat-critical`에 통지가 전송되어야 한다
+
+#### Scenario: 맥 미니 전원이 꺼짐
+- **WHEN** 맥 미니가 꺼져 모든 지표 송신이 멈춤
+- **THEN** 10분 안에 `#nomat-critical`에 통지가 전송되어야 한다
+
+### Requirement: 백업 지연을 통지한다
+시스템은 마지막 백업 성공 시각이 오래되었거나 확인되지 않으면 통지해야(MUST) 한다. 알림은 대시보드의 마지막 백업 경과 시간 패널을 미러링해야(MUST) 한다.
+
+#### Scenario: 백업이 하루 넘게 성공하지 못함
+- **WHEN** 마지막 백업 성공 후 26시간이 지남
+- **THEN** `#nomat-warning`에 통지가 전송되어야 한다

@@ -69,7 +69,7 @@
 - [x] 8.4 [서버] 배포 스크립트 확인: 같은 태그로 다시 배포하면 성공, 존재하지 않는 태그로 배포하면 실패하면서 기존 버전이 계속 응답, 앱 배포 중 데이터 컨테이너의 시작 시각이 그대로인지 확인 (implements: D1, D7)
 - [x] 8.5 [서버] 백업을 설치·실행해 R2에 파일이 생기는지, 그 파일을 빈 MySQL 8.0.39에 복원해 앱이 스키마 검증을 통과하는지 확인. 첫 백업 크기 × 30이 10GB 이내인지 기록 (implements: D12, D13)
 - [x] 8.6 [서버] 재부팅 복구 확인: `sudo shutdown -r now` 뒤 아무 조작 없이 10분 안에 `/info`가 200을 반환하고 모든 서비스가 실행되는지 시간을 재서 기록. 앱을 0개로 줄이고 전원 차단도 한 번 시험. 데이터 행 수가 그대로인지 확인 (implements: D9, D10)
-- [ ] 8.7 [사용자] Grafana에서 D11의 규칙 2개를 고치고 패널·규칙 2개를 추가한 뒤 `infra/grafana/`에 다시 내보내고 README 카탈로그를 갱신한다. cloudflared를 0개로 줄여 critical 알림이 오는지, 정상 상태에서 "Filesystem in ReadOnly" 알림이 울리지 않는지, 한 `requestId`의 로그가 한 건만 조회되는지, `{app="nomat-data"}`가 데이터 서비스 로그만 반환하는지 확인 (implements: D11)
+- [x] 8.7 [사용자] Grafana에서 D11의 규칙 2개를 고치고 패널·규칙 2개를 추가한 뒤 `infra/grafana/`에 다시 내보내고 README 카탈로그를 갱신한다. cloudflared를 0개로 줄여 critical 알림이 오는지, 정상 상태에서 "Filesystem in ReadOnly" 알림이 울리지 않는지, 한 `requestId`의 로그가 한 건만 조회되는지, `{app="nomat-data"}`가 데이터 서비스 로그만 반환하는지 확인 (implements: D11)
 
 ## 9. infra: 전환
 

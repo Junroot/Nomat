@@ -10,7 +10,7 @@
 시스템은 운영 중인 백엔드 인스턴스가 빌드된 git commit, branch, 빌드 시각, artifact 이름·버전을 HTTP 응답으로 노출해야(SHALL) 한다. 운영(dev) 환경에서 actuator는 전용 관리 포트로 분리되며, 공개 `GET /info`는 nginx reverse proxy를 통해 관리 포트로 라우팅된다. 공개 동작 계약(인증 없이 빌드 메타 200)은 포트 분리 이전과 동일하게 유지된다.
 
 #### Scenario: /info 엔드포인트 200 응답
-- **WHEN** 외부 클라이언트가 `GET https://api.dev.nomat.live/info`를 호출
+- **WHEN** 외부 클라이언트가 `GET https://api-dev.nomat.live/info`를 호출
 - **THEN** HTTP 200 응답을 반환해야 한다
 - **AND** 응답 JSON `build` 객체에 `artifact`, `name`, `version`, `time`, `commit`, `branch` 키가 모두 존재해야 한다
 

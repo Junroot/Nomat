@@ -77,7 +77,7 @@ Redis pub/sub subscription의 살아있음을 self round-trip ping으로 검증�
 #### Scenario: /health는 공개 ingress로 노출되지 않음
 - **WHEN** `infra/app/nginx.conf`를 검사
 - **THEN** `/health`를 백엔드로 프록시하는 `location` 블록이 존재하지 않아야 한다 (공개 actuator는 `/info`만 allow-list)
-- **AND** 외부 클라이언트가 `GET https://api.dev.nomat.live/health`를 호출하면 헬스 결과가 반환되지 않아야 한다 (도달 불가)
+- **AND** 외부 클라이언트가 `GET https://api-dev.nomat.live/health`를 호출하면 헬스 결과가 반환되지 않아야 한다 (도달 불가)
 
 #### Scenario: 더미 always-ok 응답이 더 이상 존재하지 않음
 - **WHEN** 코드베이스를 검사
