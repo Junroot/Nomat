@@ -53,30 +53,30 @@
 
 ## 7. infra: 맥 미니와 외부 계정 준비 (EC2 서비스는 계속 운영)
 
-- [ ] 7.1 [사용자] macOS 설정: FileVault 끄기, 자동 로그인, 즉시 화면 잠금, 자동 업데이트 설치 끄기, `sudo pmset -a autorestart 1 sleep 0`, SSH 공개키 전용. `fdesetup status`가 Off, `pmset -g`의 `autorestart`가 1이고, 비밀번호 SSH 접속이 거부되는지 확인 (implements: D6, D9)
-- [ ] 7.2 [사용자] Docker Desktop: 메모리 16GB, 디스크 128GB, Resource Saver 끄기, 로그인 시 실행, 자동 업데이트 끄기. Tailscale도 로그인 시 실행. `docker info`의 메모리가 약 16GB인지 확인 (implements: D9)
-- [ ] 7.3 [사용자] Tailscale: D6의 접근 정책 적용, 맥 미니에 `tag:server`와 키 만료 해제, CI용 OAuth 클라이언트 생성. 맥북에서 Tailscale을 켜고 SSH로 맥 미니에 접속되는지 확인 (implements: D6)
-- [ ] 7.4 [서버] `~/nomat` 폴더, 저장소 clone(작업 브랜치), `docker-config`, 볼륨 `nomat-metrics`, Swarm 초기화(`127.0.0.1`), 네트워크 `nomat-data` 생성. `docker info`의 Swarm이 active이고 네트워크가 attachable overlay인지 확인 (implements: D1, D9, D15)
-- [ ] 7.5 [사용자] Route53 레코드 전체를 내보내고 Cloudflare 영역에 DNS only로 등록해 대조한 뒤, DS 레코드가 없음을 확인하고 네임서버를 바꾼다. `dig NS`가 Cloudflare를 가리키고, 전후로 `https://dev.nomat.live`와 `https://api.dev.nomat.live/info`가 정상인지 확인 (implements: D4)
-- [ ] 7.6 [사용자] Cloudflare 터널(`api-dev.nomat.live` → `http://nginx:80`), 영역 설정(Always Use HTTPS, TLS 1.2, WebSockets, Bot Fight Mode 끄기), 비공개 R2 버킷 `nomat-backup`과 버킷 전용 토큰, 30일 수명 주기 규칙을 만든다. 인증 없는 R2 요청이 거부되는지 확인 (implements: D2, D4, D12)
-- [ ] 7.7 [사용자] Discord에 새 리다이렉트 URI를 추가하고(옛 URI 유지), GitHub Secrets 6개와 맥 미니의 `~/nomat/.env`(권한 600), 배포 키의 `authorized_keys` 항목을 등록한다. `gh secret list`에 6개가 보이고, 배포 키로 `ping`은 되지만 `whoami`는 거부되는지 확인 (implements: D3, D6, D15)
+- [x] 7.1 [사용자] macOS 설정: FileVault 끄기, 자동 로그인, 즉시 화면 잠금, 자동 업데이트 설치 끄기, `sudo pmset -a autorestart 1 sleep 0`, SSH 공개키 전용. `fdesetup status`가 Off, `pmset -g`의 `autorestart`가 1이고, 비밀번호 SSH 접속이 거부되는지 확인 (implements: D6, D9)
+- [x] 7.2 [사용자] Docker Desktop: 메모리 16GB, 디스크 128GB, Resource Saver 끄기, 로그인 시 실행, 자동 업데이트 끄기. Tailscale도 로그인 시 실행. `docker info`의 메모리가 약 16GB인지 확인 (implements: D9)
+- [x] 7.3 [사용자] Tailscale: D6의 접근 정책 적용, 맥 미니에 `tag:server`와 키 만료 해제, CI용 OAuth 클라이언트 생성. 맥북에서 Tailscale을 켜고 SSH로 맥 미니에 접속되는지 확인 (implements: D6)
+- [x] 7.4 [서버] `~/nomat` 폴더, 저장소 clone(작업 브랜치), `docker-config`, 볼륨 `nomat-metrics`, Swarm 초기화(`127.0.0.1`), 네트워크 `nomat-data` 생성. `docker info`의 Swarm이 active이고 네트워크가 attachable overlay인지 확인 (implements: D1, D9, D15)
+- [x] 7.5 [사용자] Route53 레코드 전체를 내보내고 Cloudflare 영역에 DNS only로 등록해 대조한 뒤, DS 레코드가 없음을 확인하고 네임서버를 바꾼다. `dig NS`가 Cloudflare를 가리키고, 전후로 `https://dev.nomat.live`와 `https://api.dev.nomat.live/info`가 정상인지 확인 (implements: D4)
+- [x] 7.6 [사용자] Cloudflare 터널(`api-dev.nomat.live` → `http://nginx:80`), 영역 설정(Always Use HTTPS, TLS 1.2, WebSockets, Bot Fight Mode 끄기), 비공개 R2 버킷 `nomat-backup`과 버킷 전용 토큰, 30일 수명 주기 규칙을 만든다. 인증 없는 R2 요청이 거부되는지 확인 (implements: D2, D4, D12)
+- [x] 7.7 [사용자] Discord에 새 리다이렉트 URI를 추가하고(옛 URI 유지), GitHub Secrets 6개와 맥 미니의 `~/nomat/.env`(권한 600), 배포 키의 `authorized_keys` 항목을 등록한다. `gh secret list`에 6개가 보이고, 배포 키로 `ping`은 되지만 `whoami`는 거부되는지 확인 (implements: D3, D6, D15)
 
 ## 8. infra: 리허설
 
-- [ ] 8.1 [서버] 작업 브랜치에서 두 워크플로를 수동 실행해 arm64 이미지가 푸시되고 `latest`는 바뀌지 않았으며, CI의 `ping` 접속이 성공하는지 확인. 같은 러너에서 맥 미니의 22 이외 포트 접속이 막히는지도 확인 (implements: D5, D6)
-- [ ] 8.2 [서버] EC2 온라인 덤프를 맥 미니에 복원하고 방 테이블을 비운 뒤, 두 스택을 띄우고 다시 색인한다. 모든 서비스가 목표 수로 실행되고 ES와 앱에 SIGILL이 없으며, `playlist-v2` 문서 수가 `playlist` 행 수와 같고 검색어 5개의 결과가 EC2와 같은지 확인. 걸린 시간을 기록 (implements: D1, D5, D10, D13)
-- [ ] 8.3 [서버] 공개 경로 확인: `/info` 200, HTTP → HTTPS 이동, `/health`·`/prometheus` 비공개, Discord 로그인 후 `/players/me` 200, 다른 origin의 CORS 거부, `wss` 연결의 5분 유휴 유지. 집 네트워크의 다른 기기에서 스펙의 포트 9개가 모두 닫혀 있는지 확인 (implements: D2, D3)
-- [ ] 8.4 [서버] 배포 스크립트 확인: 같은 태그로 다시 배포하면 성공, 존재하지 않는 태그로 배포하면 실패하면서 기존 버전이 계속 응답, 앱 배포 중 데이터 컨테이너의 시작 시각이 그대로인지 확인 (implements: D1, D7)
-- [ ] 8.5 [서버] 백업을 설치·실행해 R2에 파일이 생기는지, 그 파일을 빈 MySQL 8.0.39에 복원해 앱이 스키마 검증을 통과하는지 확인. 첫 백업 크기 × 30이 10GB 이내인지 기록 (implements: D12, D13)
-- [ ] 8.6 [서버] 재부팅 복구 확인: `sudo shutdown -r now` 뒤 아무 조작 없이 10분 안에 `/info`가 200을 반환하고 모든 서비스가 실행되는지 시간을 재서 기록. 앱을 0개로 줄이고 전원 차단도 한 번 시험. 데이터 행 수가 그대로인지 확인 (implements: D9, D10)
+- [x] 8.1 [서버] 작업 브랜치에서 두 워크플로를 수동 실행해 arm64 이미지가 푸시되고 `latest`는 바뀌지 않았으며, CI의 `ping` 접속이 성공하는지 확인. 같은 러너에서 맥 미니의 22 이외 포트 접속이 막히는지도 확인 (implements: D5, D6)
+- [x] 8.2 [서버] EC2 온라인 덤프를 맥 미니에 복원하고 방 테이블을 비운 뒤, 두 스택을 띄우고 다시 색인한다. 모든 서비스가 목표 수로 실행되고 ES와 앱에 SIGILL이 없으며, `playlist-v2` 문서 수가 `playlist` 행 수와 같고 검색어 5개의 결과가 EC2와 같은지 확인. 걸린 시간을 기록 (implements: D1, D5, D10, D13)
+- [x] 8.3 [서버] 공개 경로 확인: `/info` 200, HTTP → HTTPS 이동, `/health`·`/prometheus` 비공개, Discord 로그인 후 `/players/me` 200, 다른 origin의 CORS 거부, `wss` 연결의 5분 유휴 유지. 집 네트워크의 다른 기기에서 스펙의 포트 9개가 모두 닫혀 있는지 확인 (implements: D2, D3)
+- [x] 8.4 [서버] 배포 스크립트 확인: 같은 태그로 다시 배포하면 성공, 존재하지 않는 태그로 배포하면 실패하면서 기존 버전이 계속 응답, 앱 배포 중 데이터 컨테이너의 시작 시각이 그대로인지 확인 (implements: D1, D7)
+- [x] 8.5 [서버] 백업을 설치·실행해 R2에 파일이 생기는지, 그 파일을 빈 MySQL 8.0.39에 복원해 앱이 스키마 검증을 통과하는지 확인. 첫 백업 크기 × 30이 10GB 이내인지 기록 (implements: D12, D13)
+- [x] 8.6 [서버] 재부팅 복구 확인: `sudo shutdown -r now` 뒤 아무 조작 없이 10분 안에 `/info`가 200을 반환하고 모든 서비스가 실행되는지 시간을 재서 기록. 앱을 0개로 줄이고 전원 차단도 한 번 시험. 데이터 행 수가 그대로인지 확인 (implements: D9, D10)
 - [ ] 8.7 [사용자] Grafana에서 D11의 규칙 2개를 고치고 패널·규칙 2개를 추가한 뒤 `infra/grafana/`에 다시 내보내고 README 카탈로그를 갱신한다. cloudflared를 0개로 줄여 critical 알림이 오는지, 정상 상태에서 "Filesystem in ReadOnly" 알림이 울리지 않는지, 한 `requestId`의 로그가 한 건만 조회되는지, `{app="nomat-data"}`가 데이터 서비스 로그만 반환하는지 확인 (implements: D11)
 
 ## 9. infra: 전환
 
-- [ ] 9.1 [서버] 사용자 확인을 받고 최신 `develop`을 브랜치에 합쳐 이미지를 다시 빌드한 뒤 두 스택과 리허설 데이터를 지운다. EC2의 `event_publication`이 비었는지 확인하고 spring-app을 0개로 줄여, `api.dev`가 더는 쓰기를 받지 않는지 확인 (implements: D13)
-- [ ] 9.2 [서버] 최종 덤프를 복원해 모든 테이블의 행 수와 `CHECKSUM TABLE`이 EC2와 같은지 비교표로 남긴다. 방 테이블을 비우고 앱을 띄워 다시 색인한 뒤 로그인·검색·방 생성을 확인. 하나라도 실패하면 런북의 "병합 전 되돌리기"를 실행 (implements: D13)
-- [ ] 9.3 [서버] 사용자 확인을 받고 PR을 develop에 병합한다. 백엔드와 인프라 배포가 차례로 성공하고 `/info`의 `build.commit`이 병합 커밋과 같은지 확인 (implements: D6, D7, D8)
-- [ ] 9.4 [사용자] `https://dev.nomat.live`에서 옛 쿠키 상태의 재로그인, 플레이리스트 조회·검색·수정, 방 입장·채팅·게임 진행, `GET /rooms`에 옛 방이 없음을 확인한다. 탄력적 IP 여부에 따라 EC2를 중지하거나 앱만 0개로 둔다 (implements: D3, D13, D14)
+- [x] 9.1 [서버] 사용자 확인을 받고 최신 `develop`을 브랜치에 합쳐 이미지를 다시 빌드한 뒤 두 스택과 리허설 데이터를 지운다. EC2의 `event_publication`이 비었는지 확인하고 spring-app을 0개로 줄여, `api.dev`가 더는 쓰기를 받지 않는지 확인 (implements: D13)
+- [x] 9.2 [서버] 최종 덤프를 복원해 모든 테이블의 행 수와 `CHECKSUM TABLE`이 EC2와 같은지 비교표로 남긴다. 방 테이블을 비우고 앱을 띄워 다시 색인한 뒤 로그인·검색·방 생성을 확인. 하나라도 실패하면 런북의 "병합 전 되돌리기"를 실행 (implements: D13)
+- [x] 9.3 [서버] 사용자 확인을 받고 PR을 develop에 병합한다. 백엔드와 인프라 배포가 차례로 성공하고 `/info`의 `build.commit`이 병합 커밋과 같은지 확인 (implements: D6, D7, D8)
+- [x] 9.4 [사용자] `https://dev.nomat.live`에서 옛 쿠키 상태의 재로그인, 플레이리스트 조회·검색·수정, 방 입장·채팅·게임 진행, `GET /rooms`에 옛 방이 없음을 확인한다. 탄력적 IP 여부에 따라 EC2를 중지하거나 앱만 0개로 둔다 (implements: D3, D13, D14)
 
 ## Workflow follow-up
 
