@@ -6,6 +6,7 @@ set -euo pipefail
 
 STACK=nomat-back
 SERVICE="${STACK}_spring-app"
+PUBLIC_URL=https://api-dev.nomat.live/info
 SETTLE_SECONDS=15    # 배포 직후 상태가 비어 있는 순간을 지나친다
 POLL_SECONDS=5
 MAX_ATTEMPTS=120     # 5초 × 120 = 10분
@@ -70,6 +71,12 @@ services_ready() {
     awk '{ split($2, n, "/") } n[1] != n[2] { bad = 1 } END { exit (NR == 0 || bad) }'
 }
 
+# 사용자가 쓰는 공개 주소로 앱까지 닿는가
+# 서비스가 모두 떠 있어도 터널이 끊겼거나 DNS 레코드가 다른 터널을 가리키면 아무도 접속할 수 없다.
+public_ok() {
+  curl -fsS -o /dev/null --max-time 5 "$PUBLIC_URL"
+}
+
 load_env
 
 TAG="${1:-$(service_tag)}"
@@ -104,12 +111,18 @@ while [ "$attempt" -lt "$MAX_ATTEMPTS" ]; do
   fi
 
   updating="$(grep -F '|updating|' <<<"$statuses" | cut -d'|' -f1 | xargs || true)"
+  public_error=""
   if [ -z "$updating" ] && [ "$(service_tag)" = "$TAG" ] && tasks_running && services_ready; then
-    streak=$((streak + 1))
+    if public_error="$(public_ok 2>&1)"; then
+      streak=$((streak + 1))
+    else
+      streak=0
+      public_error="${public_error:-응답 없음}"
+    fi
   else
     streak=0
   fi
-  echo "확인 $attempt: 갱신 중=[$updating] 연속 성공=$streak/$REQUIRED_STREAK"
+  echo "확인 $attempt: 갱신 중=[$updating] 연속 성공=$streak/$REQUIRED_STREAK${public_error:+ 공개 주소=[$public_error]}"
   if [ "$streak" -ge "$REQUIRED_STREAK" ]; then
     echo "배포 완료: $TAG"
     exit 0
@@ -117,6 +130,11 @@ while [ "$attempt" -lt "$MAX_ATTEMPTS" ]; do
   sleep "$POLL_SECONDS"
 done
 
+if [ -n "$public_error" ]; then
+  echo "배포 실패: 서비스는 모두 떴지만 공개 주소 $PUBLIC_URL 이 응답하지 않습니다: $public_error" >&2
+  echo "터널 토큰과 api-dev DNS 레코드를 확인하세요(infra/runbook/mac-mini.md의 \"공개 주소가 응답하지 않을 때\")." >&2
+  exit 1
+fi
 echo "배포 실패: 제한 시간 안에 모든 서비스가 뜨지 않았습니다." >&2
 docker stack services "$STACK" >&2 || true
 exit 1
