@@ -7,15 +7,12 @@ Grafana Cloud에서 운영하는 관측 자산의 **export 스냅샷**이다.
 **Grafana Cloud UI가 원천이고 이 파일들은 스냅샷이다.** 버전 이력·리뷰·재해복구(재import)를 위해 git에 둔다. CI가 자동 반영하지 않으므로, UI에서 바꾸면 **수동으로 다시 export해 커밋**해야 git이 따라온다(드리프트 주의). 완전 IaC가 필요해지면 Terraform grafana provider로 전환한다.
 
 > 노드는 맥 미니 하나이고 라벨은 `node="mac-mini"`다. node-exporter가 보는 디스크·메모리·CPU는 Mac 본체가 아니라 **Docker VM**의 값이다.
-> 아직 맞추지 못한 것 (맞춘 뒤 다시 export하고 이 안내를 지운다):
-> - `Tunnel connections`·`Backup age` 규칙에 대응하는 stat 패널이 `dashboards/spring-app.json`에 없다.
-> - `Backup age` 규칙의 NoData가 `alerting/rules.json`에는 `NoData`다. 목표는 **Alerting**이다.
 
 ## 구성
 
 ```
 dashboards/   — 대시보드 export (apiVersion: dashboard.grafana.app/v2)
-  spring-app.json      직접 큐레이션 — JVM / HTTP(Spring MVC) / HikariCP / Tomcat / GC
+  spring-app.json      직접 큐레이션 — JVM / HTTP(Spring MVC) / HikariCP / Tomcat / GC / 터널·백업
   node-exporter.json   커뮤니티 Node Exporter Full (노드 CPU/메모리/디스크/네트워크)
   nomat-log.json       Loki 로그 조회 (app/access 로그, level별 집계, ERROR 추적)
 alerting/     — 알림 규칙 그룹 export (UI에서 만든 뒤 export)

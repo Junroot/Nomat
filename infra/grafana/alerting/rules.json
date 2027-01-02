@@ -1252,7 +1252,7 @@
               }
             }
           ],
-          "noDataState": "NoData",
+          "noDataState": "Alerting",
           "execErrState": "Error",
           "for": "10m",
           "labels": {
