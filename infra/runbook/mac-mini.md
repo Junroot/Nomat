@@ -12,6 +12,7 @@
 | 서버를 처음 만들거나 새 Mac으로 바꿈 | [초기 설정](#1-초기-설정) |
 | EC2에서 옮겨 옴 | [DNS 이전](#2-dns-이전) → [리허설](#3-리허설) → [전환](#4-전환) |
 | 전환이 잘못됨 | [병합 전 되돌리기](#5-병합-전-되돌리기), [병합 후 되돌리기](#6-병합-후-되돌리기) |
+| `api-dev.nomat.live`가 응답하지 않음 | [공개 주소가 응답하지 않을 때](#13-공개-주소가-응답하지-않을-때) |
 | macOS·Docker를 업데이트하거나 재부팅 | [계획된 재시작](#7-계획된-재시작) |
 | 데이터를 되살림 | [백업 복원](#8-백업-복원) |
 | DB를 직접 봄 | [DB 접속](#9-db-접속) |
@@ -101,6 +102,7 @@ docker info --format '{{.MemTotal}} {{.Architecture}}'    # 약 16GB, aarch64
 mkdir -p ~/nomat/{docker-config,state,logs}
 echo '{}' > ~/nomat/docker-config/config.json      # 키체인을 쓰지 않는 Docker 설정
 git clone https://github.com/Junroot/Nomat.git ~/nomat/repo
+# 병합 전 리허설이면 여기서 먼저 작업 브랜치로 바꾼다: git -C ~/nomat/repo switch <작업 브랜치>
 cp ~/nomat/repo/infra/.env.example ~/nomat/.env && chmod 600 ~/nomat/.env
 
 docker swarm init --advertise-addr 127.0.0.1 --listen-addr 127.0.0.1:2377
@@ -111,13 +113,21 @@ docker info --format '{{.Swarm.LocalNodeState}}'                                
 docker network inspect nomat-data --format '{{.Driver}} {{.Attachable}}'           # overlay true
 ```
 
-전환 전 리허설에서는 저장소를 작업 브랜치로 둔다: `git -C ~/nomat/repo switch feat/migrate-server-to-mac-mini`
-
 `~/nomat/.env`를 편집기로 열어 채운다. 새로 만드는 비밀번호는 `openssl rand -hex 24`로 만든다. `DB_ROOT_PASSWORD`에 따옴표나 `#`이 들어 있으면 MySQL 초기화가 중간에 실패하고, 앱 계정이 없는 볼륨이 정상처럼 다시 뜬다(앱 로그에 `Access denied`). 그때는 데이터 스택을 내리고 `nomat-db-data` 볼륨을 지운 뒤 다시 띄운다(아직 데이터가 없을 때만). `ELASTICSEARCH_PASSWORD`는 `ELASTIC_PASSWORD`와 같은 값이다. **값은 작은따옴표로 감싼다.**
+
+`JWT_KEY`는 `openssl rand -base64 48`로 만든다. 비어 있거나 짧으면 앱이 `WeakKeyException`으로 기동과 종료를 반복한다.
+
+배포하기 전에 빈 값이 없는지 본다. 키 이름만 나오며, 아무것도 나오지 않아야 한다.
+
+```bash
+grep -E "^[A-Z0-9_]+=('')?$" ~/nomat/.env
+```
 
 ### 1.5 Cloudflare
 
-1. Zero Trust → Networks → Tunnels에서 터널을 만들고, 공개 호스트 `api-dev.nomat.live` → `http://nginx:80` 하나만 둔다. 토큰을 `.env`의 `CLOUDFLARE_TUNNEL_TOKEN`에 넣는다. (영역이 필요하므로 [DNS 이전](#2-dns-이전) 뒤에 한다.)
+1. Networking → Tunnels(예전 메뉴: Zero Trust → Networks → Tunnels)에서 터널을 만들고, 공개 호스트 `api-dev.nomat.live` → `http://nginx:80` 하나만 둔다. (영역이 필요하므로 [DNS 이전](#2-dns-이전) 뒤에 한다.)
+   - 설치 화면에서는 **토큰만 복사**해 `.env`의 `CLOUDFLARE_TUNNEL_TOKEN`에 넣는다. 화면의 설치 명령은 실행하지 않는다. `cloudflared`는 앱 스택이 띄운다. 맥 미니에 따로 설치하면 그쪽으로 들어온 요청이 `nginx`를 찾지 못해 502가 난다.
+   - 터널을 지우고 다시 만들면 토큰과 `api-dev` DNS 레코드를 **둘 다** 새 터널의 것으로 바꾼다. 확인 방법은 [13](#13-공개-주소가-응답하지-않을-때)에 있다.
 2. 영역 설정: Always Use HTTPS **켜기**, 최소 TLS **1.2**, WebSockets **켜기**, Bot Fight Mode **끄기**(CI 확인과 WebSocket을 막을 수 있다).
 3. R2에서 비공개 버킷 `nomat-backup`을 만들고, 이 버킷의 **객체 읽기·쓰기**만 가진 API 토큰을 만든다. 값을 `.env`의 `R2_*`에 넣는다.
 4. 버킷의 수명 주기 규칙으로 `mysql/`의 객체를 **30일** 뒤 지운다.
@@ -177,7 +187,7 @@ docker network inspect nomat-data --format '{{.Driver}} {{.Attachable}}'        
 
 2. Cloudflare Free 플랜에 `nomat.live` 영역을 만든다. 자동 스캔은 빠뜨리는 레코드가 있으므로 믿지 말고, 내보낸 목록과 **하나씩** 대조한다. 모두 **DNS only**(회색 구름)로 둔다.
    - `dev` → CNAME `nomat.netlify.app`
-   - `api.dev` → CNAME `<CloudFront 배포 도메인>` (Route53에서는 별칭 레코드)
+   - `api.dev` → CNAME `<CloudFront 배포 도메인>` (Route53에서는 별칭 레코드). Proxied로 두면 무료 인증서가 두 단계 하위 도메인을 덮지 못해 `ERR_SSL_VERSION_OR_CIPHER_MISMATCH`가 난다
    - 인증서 검증용 `_...` CNAME 등 나머지도 그대로
 3. DNSSEC이 꺼져 있는지 본다: `dig +short DS nomat.live` → 출력 없음. 출력이 있으면 먼저 등록기관에서 끄고 TTL이 지날 때까지 기다린다.
 4. 네임서버를 바꾸기 **전에** 새 네임서버의 응답이 기존과 같은지 비교한다.
@@ -292,7 +302,7 @@ docker network inspect nomat-data --format '{{.Driver}} {{.Attachable}}'        
 
    ```bash
    # 데이터 EC2
-   docker exec db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N nomat -e "SELECT COUNT(*) FROM event_publication WHERE completion_date IS NULL"'
+   sudo docker exec db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N nomat -e "SELECT COUNT(*) FROM event_publication WHERE completion_date IS NULL"'
    # ⚠️ 앱 EC2 — 이때부터 서비스가 멈춘다
    sudo docker service scale nomat-back_spring-app=0
    ```
@@ -311,9 +321,9 @@ docker network inspect nomat-data --format '{{.Driver}} {{.Attachable}}'        
    ```bash
    # 맥북
    set -o pipefail
-   ssh <데이터 EC2> 'docker exec db sh -c "MYSQL_PWD=\$MYSQL_ROOT_PASSWORD mysqldump -uroot --single-transaction --quick --routines --triggers --events --no-tablespaces --set-gtid-purged=OFF nomat | gzip"' > nomat.sql.gz
+   ssh <데이터 EC2> 'sudo docker exec db sh -c "MYSQL_PWD=\$MYSQL_ROOT_PASSWORD mysqldump -uroot --single-transaction --quick --routines --triggers --events --no-tablespaces --set-gtid-purged=OFF nomat | gzip"' > nomat.sql.gz
    gunzip -c nomat.sql.gz | tail -1
-   scp nomat.sql.gz <맥 미니>:nomat/
+   scp nomat.sql.gz <사용자>@<맥 미니>:nomat/
    # 맥 미니 (맨 위의 db, sql 함수가 필요하다)
    gunzip -c ~/nomat/nomat.sql.gz | sql
    ```
@@ -322,7 +332,7 @@ docker network inspect nomat-data --format '{{.Driver}} {{.Attachable}}'        
 
    ```bash
    # 데이터 EC2에서만
-   ec2_sql() { docker exec -i db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -h127.0.0.1 --default-character-set=utf8mb4 -N nomat'; }
+   ec2_sql() { sudo docker exec -i db sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot -h127.0.0.1 --default-character-set=utf8mb4 -N nomat'; }
 
    # 두 서버에서 (RUN=sql 또는 RUN=ec2_sql)
    RUN=sql
@@ -374,8 +384,8 @@ docker network inspect nomat-data --format '{{.Driver}} {{.Attachable}}'        
 1. 데이터 EC2에서 셋이 응답하는지 본다.
 
    ```bash
-   docker ps --format '{{.Names}} {{.Status}}'       # db, elasticsearch, redis
-   docker exec redis redis-cli ping
+   sudo docker ps --format '{{.Names}} {{.Status}}'       # db, elasticsearch, redis
+   sudo docker exec redis redis-cli ping
    ```
 
 2. 앱 EC2에서 다시 연다.
@@ -389,13 +399,15 @@ docker network inspect nomat-data --format '{{.Driver}} {{.Attachable}}'        
 
 ## 6. 병합 후 되돌리기
 
+> **2027-01-02 현재 이 절차는 그대로 쓸 수 없다.** `api.dev`가 거치던 CloudFront를 더는 쓰지 않아 옛 주소가 응답하지 않는다. 장애는 맥 미니에서 고치거나 [백업 복원](#8-백업-복원)으로 되살린다. EC2로 돌아가려면 EC2 앞의 공개 HTTPS 경로부터 다시 만들어야 한다.
+
 병합 뒤의 쓰기를 EC2로 함께 옮긴다. EC2 시크릿(`EC2_*`)과 `api.dev` 레코드가 남아 있어야 한다([AWS 정리](#12-aws-정리) 전까지는 남아 있다).
 
 1. EC2를 중지했다면 두 대를 켠다. MySQL과 Redis에는 재시작 정책이 없으므로 직접 띄운다. 앱은 셋이 모두 있어야 기동하고, EC2의 앱 스택은 세 번 실패하면 포기한다.
 
    ```bash
    # 데이터 EC2
-   docker start db redis elasticsearch && docker ps --format '{{.Names}} {{.Status}}'
+   sudo docker start db redis elasticsearch && sudo docker ps --format '{{.Names}} {{.Status}}'
    # 앱 EC2 — 복원이 끝날 때까지 내려 둔다
    sudo docker service scale nomat-back_spring-app=0
    ```
@@ -421,13 +433,13 @@ docker network inspect nomat-data --format '{{.Driver}} {{.Attachable}}'        
 
    ```bash
    echo 'TRUNCATE room; TRUNCATE room_entry; TRUNCATE room_playlist_track; TRUNCATE room_track_additional_title;' | ec2_sql
-   docker exec redis redis-cli FLUSHALL
+   sudo docker exec redis redis-cli FLUSHALL
    ```
 
 4. 데이터 EC2에서 다시 색인한다. `reindex-playlist.sh`를 복사해 실행한다.
 
    ```bash
-   DB_CONTAINER=db ES_CONTAINER=elasticsearch ./reindex-playlist.sh
+   sudo DB_CONTAINER=db ES_CONTAINER=elasticsearch ./reindex-playlist.sh
    ```
 
 5. 앱 EC2에서 `sudo docker service scale nomat-back_spring-app=2`를 실행하고 `https://api.dev.nomat.live/info`를 확인한다.
@@ -616,7 +628,7 @@ FileVault를 꺼 두었으므로 디스크를 가져가면 `~/nomat/.env`와 사
 ⚠️ 순서대로 지운다. 이 뒤로는 EC2로 되돌릴 수 없다.
 
 1. 최종 EBS 스냅샷이나 MySQL 덤프가 보관되어 있는지 확인
-2. CloudFront 배포 (비활성화한 뒤 삭제)
+2. CloudFront 배포가 남아 있으면 비활성화한 뒤 삭제 (2027-01-02부터 쓰지 않는다)
 3. EC2 인스턴스와 EBS 볼륨
 4. 탄력적 IP
 5. 보안 그룹
@@ -627,3 +639,30 @@ FileVault를 꺼 두었으므로 디스크를 가져가면 `~/nomat/.env`와 사
 이어서 정리한다: Cloudflare의 `api.dev` 레코드와 옛 인증서 검증 레코드, Discord의 옛 리다이렉트 URI, GitHub의 `EC2_HOST`·`EC2_USER`·`EC2_PRIVATE_KEY` 시크릿.
 
 > **도메인 등록은 지우지 않는다.** Route53에 등록된 도메인이라면 영역(hosted zone)과 등록은 별개다.
+
+---
+
+## 13. 공개 주소가 응답하지 않을 때
+
+`deploy.sh`가 공개 주소를 이유로 실패하거나, `nomat-back_cloudflared`가 롤백되었거나, `Tunnel connections` 알림이 왔을 때 본다.
+
+```bash
+docker stack services nomat-back
+docker service logs --tail 50 nomat-back_cloudflared
+curl -s -o /dev/null -w '%{http_code}\n' https://api-dev.nomat.live/info
+```
+
+| 증상 | 원인 | 조치 |
+|---|---|---|
+| 로그에 `Unauthorized: Tunnel not found`, `Failed to get tunnel` | 토큰이 지워진 터널의 것 | 대시보드에서 지금 터널의 토큰을 복사해 `.env`를 고치고 `infra/app/deploy.sh` 실행 |
+| 로그는 정상인데 530(오류 1033) | `api-dev` 레코드가 다른 터널을 가리킴 | 레코드를 지우고, 터널의 공개 호스트를 다시 저장해 새로 만든다 |
+| 502 | 터널은 맺었지만 nginx에 닿지 못함 | 공개 호스트의 대상이 `http://nginx:80`인지, 맥 미니에 따로 설치한 `cloudflared`가 없는지 본다: `pgrep -lf cloudflared` |
+| 로그에 연결 시간 초과가 반복됨 | 집 인터넷이나 Cloudflare 장애 | 회복되면 스스로 다시 연결된다 |
+
+토큰이 어느 터널의 것인지는 터널 ID로 확인한다. 토큰 자체는 출력하지 않는다.
+
+```bash
+(. ~/nomat/.env; printf '%s' "$CLOUDFLARE_TUNNEL_TOKEN" | base64 -d | sed -n 's/.*"t":"\([0-9a-f-]*\)".*/\1/p')
+```
+
+이 값이 대시보드의 터널 ID와 같아야 하고, `api-dev` CNAME의 대상이 `<터널 ID>.cfargotunnel.com`이어야 한다.

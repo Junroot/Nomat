@@ -105,7 +105,13 @@ test_app() {
   check "app/cloudflared: 새 연결을 먼저 맺는다" has "order: start-first" "$block"
   # 기본값(pause)이면 다음 배포 때 Swarm이 옛 태스크를 내리고 고장 난 버전만 남긴다.
   check "app/cloudflared: 실패하면 롤백한다" has "failure_action: rollback" "$block"
-  check "app/nginx: 실패하면 롤백한다" has "failure_action: rollback" "$(service "$out" nginx)"
+  check "app/cloudflared: 터널 연결로 헬스체크한다" grep -qE '^ +- ready$' <<<"$block"
+
+  block="$(service "$out" nginx)"
+  # 태그만 적으면 같은 태그가 다시 빌드될 때마다 무관한 배포에서 nginx가 교체되어 WebSocket이 끊긴다.
+  check "app/nginx: 버전과 digest가 고정되어 있다" grep -qE 'image: nginx:[0-9]+\.[0-9]+\.[0-9]+-alpine@sha256:[0-9a-f]{64}$' <<<"$block"
+  check "app/nginx: 새 태스크를 먼저 띄운다" has "order: start-first" "$block"
+  check "app/nginx: 실패하면 롤백한다" has "failure_action: rollback" "$block"
 
   block="$(service "$out" node-exporter)"
   check "app/node-exporter: 버전이 고정되어 있다" has "image: prom/node-exporter:v1.9.1" "$block"
@@ -120,12 +126,13 @@ test_app() {
 }
 
 test_nginx() {
-  local conf="$INFRA/app/nginx.conf"
+  local conf="$INFRA/app/nginx.conf" image
+  image="$(sed -nE 's/^ *image: (nginx:.*)$/\1/p' "$INFRA/app/compose.yml")"
   check "nginx: 새 공개 주소를 쓴다" grep -qE 'server_name +api-dev\.nomat\.live;' "$conf"
   check_not "nginx: /health와 /prometheus를 공개하지 않는다" grep -qE 'location.*/(health|prometheus)' "$conf"
   # 컨테이너 안에서 파일을 만들어, 마운트가 안 되는 경로에서도 동작하게 한다.
   # shellcheck disable=SC2016
-  if docker run --rm -i --add-host nomat-back_spring-app:127.0.0.1 nginx:alpine \
+  if docker run --rm -i --add-host nomat-back_spring-app:127.0.0.1 "$image" \
     sh -c 'cat >/etc/nginx/nginx.conf && nginx -t' <"$conf"; then
     ok "nginx: nginx -t 통과"
   else

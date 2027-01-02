@@ -23,7 +23,7 @@ data/         — 데이터 스택 nomat-data (MySQL, ES, Redis)
 backup/       — MySQL 일일 백업 (LaunchAgent → Cloudflare R2)
 common.sh     — 서버 스크립트 공통 환경 (PATH, Docker 접속, .env 읽기)
 .env.example  — 서버 ~/nomat/.env 의 키 목록
-runbook/mac-mini.md — 초기 설정, 전환, 되돌리기, 복원, DB 접속, 재시작 절차
+runbook/mac-mini.md — 초기 설정, 전환, 되돌리기, 복원, DB 접속, 재시작, 공개 주소 장애 절차
 test/         — 스크립트·설정 테스트
 grafana/      — Grafana Cloud 관측 자산 export 스냅샷 (UI가 원천, git은 스냅샷)
   dashboards/   spring-app·node-exporter·로그 대시보드 JSON
@@ -40,8 +40,10 @@ grafana/      — Grafana Cloud 관측 자산 export 스냅샷 (UI가 원천, gi
   - `infra/app/**`: 빈 값을 보내 **실행 중인 이미지 태그를 유지**하고 설정만 바꾼다
   - develop이 아닌 브랜치에서 수동 실행하면 `ping`만 보내 접속을 확인한다(백엔드는 이미지 빌드·푸시까지)
 - **데이터 스택**: CI 자동 배포 없음. 서버에서 `infra/data/deploy.sh`를 직접 실행한다
-- `docker stack deploy`는 자동 롤백이 일어나도 0을 반환한다. 배포 성공은 `deploy.sh`의 판정(이미지 태그, 태스크 상태, 모든 서비스의 갱신 상태와 실행 수)만 믿는다
+- `docker stack deploy`는 자동 롤백이 일어나도 0을 반환한다. 배포 성공은 `deploy.sh`의 판정(이미지 태그, 태스크 상태, 모든 서비스의 갱신 상태와 실행 수, 공개 주소 `/info`의 응답)만 믿는다
 - 공개 경로 서비스(spring-app, nginx, cloudflared)에는 `failure_action: rollback`을 유지한다. 기본값(pause)이면 갱신이 멈춘 뒤 다음 배포 때 옛 태스크가 내려가고 고장 난 버전만 남는다
+- `cloudflared`의 헬스체크(`tunnel ready`)를 지우지 않는다. 토큰이 틀려도 프로세스는 떠 있으므로, 헬스체크가 없으면 갱신이 성공으로 끝나고 정상이던 태스크가 내려간다
+- `nginx` 이미지는 버전과 digest를 함께 고정한다. 교체되면 WebSocket이 끊기므로 의도할 때만 올린다
 - 이미지는 `linux/arm64`이고 커밋 SHA로만 태그한다. `latest`는 갱신하지도 쓰지도 않는다
 
 ## 핵심 설계

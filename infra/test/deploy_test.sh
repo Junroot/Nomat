@@ -51,7 +51,20 @@ cat >"$WORK/bin/sleep" <<'FAKE'
 #!/usr/bin/env bash
 echo $(($(cat "$FAKE/step" 2>/dev/null || echo 0) + 1)) >"$FAKE/step"
 FAKE
-chmod +x "$WORK/bin/docker" "$WORK/bin/sleep"
+# 공개 주소 확인. public.<N> 이 down 이면 그 step부터 실패한다. 기본은 정상이다.
+cat >"$WORK/bin/curl" <<'FAKE'
+#!/usr/bin/env bash
+echo "curl $*" >>"$FAKE/calls"
+n="$(cat "$FAKE/step" 2>/dev/null || echo 0)"
+while [ "$n" -ge 0 ]; do
+  if [ -f "$FAKE/public.$n" ]; then
+    [ "$(cat "$FAKE/public.$n")" = up ] || { echo "curl: (22) The requested URL returned error: 530" >&2; exit 22; }
+    exit 0
+  fi
+  n=$((n - 1))
+done
+FAKE
+chmod +x "$WORK/bin/docker" "$WORK/bin/sleep" "$WORK/bin/curl"
 
 new_case() {
   FAKE="$WORK/$1"
@@ -186,5 +199,24 @@ at 0 tunnel 'paused|2026-12-29 09:00:00'
 at 0 ps "$(tasks oldsha oldsha)"
 at 0 services "$ALL_UP"
 check "다른 서비스의 과거 기록은 실패로 보지 않는다" run
+
+# 서비스가 모두 떠 있어도 터널 토큰이나 DNS 레코드가 틀리면 사용자는 접속할 수 없다.
+new_case public_down
+old_service oldsha
+at 0 ps "$(tasks oldsha oldsha)"
+at 0 services "$ALL_UP"
+at 0 public down
+check_not "공개 주소가 응답하지 않으면 실패한다" run
+check "공개 주소가 원인이라고 알린다" grep -q "공개 주소" <(run oldsha 2>&1 || true)
+
+new_case public_recovers
+old_service oldsha
+at 0 ps "$(tasks oldsha oldsha)"
+at 0 services "$ALL_UP"
+at 0 public down
+at 6 public up
+check "공개 주소가 돌아오면 성공한다" run
+check "공개 주소가 돌아온 뒤 연속 3번 확인한다" test "$(cat "$FAKE/step")" -ge 8
+check "공개 HTTPS 주소를 확인한다" grep -qE '^curl .*https://api-dev\.nomat\.live/info' "$FAKE/calls"
 
 finish

@@ -23,7 +23,7 @@ check_not "비밀값이 들어 있지 않다" grep -qE "^[A-Z0-9_]*(PASSWORD|SEC
 check_not "모든 값이 작은따옴표로 감싸여 있다(예외 없음)" grep -qE "^[A-Z0-9_]+=([^']|$)" "$EXAMPLE"
 
 for title in "초기 설정" "DNS 이전" "리허설" "전환" "병합 전 되돌리기" "병합 후 되돌리기" "백업 복원" \
-  "DB 접속" "계획된 재시작" "유령 방 정리" "도난" "AWS 정리"; do
+  "DB 접속" "계획된 재시작" "유령 방 정리" "도난" "AWS 정리" "공개 주소가 응답하지 않을 때"; do
   check "런북에 '$title' 절이 있다" grep -qE "^##+ .*$title" "$RUNBOOK"
 done
 finish

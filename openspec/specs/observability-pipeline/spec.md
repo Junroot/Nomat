@@ -105,7 +105,7 @@ ELK(Elasticsearch/Logstash/Kibana) 기반 로깅과 self-hosted Prometheus/Grafa
 
 시스템은 Grafana Cloud로의 송신 자격증명(Loki/Mimir user ID, API token, endpoint URL)을 컨테이너 환경변수로만 주입해야(MUST) 한다. 자격증명을 저장소에 commit하거나 컨테이너 이미지에 박지 않아야 한다.
 
-#### Scenario: 자격증명이 GitHub Secrets/EC2 .env에서 주입
+#### Scenario: 자격증명이 맥 미니의 `~/nomat/.env`에서 주입
 - **WHEN** Alloy 컨테이너가 부팅
 - **THEN** `GRAFANA_CLOUD_LOKI_URL`, `GRAFANA_CLOUD_LOKI_USER`, `GRAFANA_CLOUD_MIMIR_URL`, `GRAFANA_CLOUD_MIMIR_USER`, `GRAFANA_CLOUD_API_TOKEN` 5개 환경변수가 설정되어 있어야 한다
 
